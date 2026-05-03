@@ -146,6 +146,14 @@ export default function LoginScreen() {
                 <TouchableOpacity onPress={() => router.push('/(auth)/register')} style={styles.ghostBtn} activeOpacity={0.8}>
                   <Text style={styles.ghostText}>Create new account →</Text>
                 </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => router.push('/(auth)/tutor-register')} style={[styles.ghostBtn, { marginTop: 10 }]} activeOpacity={0.8}>
+                  <Text style={styles.ghostText}>Register as Tutor 🎓</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity onPress={() => router.push('/institute-login')} style={[styles.ghostBtn, { marginTop: 10 }]} activeOpacity={0.8}>
+                  <Text style={styles.ghostText}>Access Institute Portal 🏢</Text>
+                </TouchableOpacity>
               </GlassCard>
             </Animated.View>
           </ScrollView>

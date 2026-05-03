@@ -97,7 +97,7 @@ export default function SplashScreen() {
 
       {/* Logo image */}
       <Animated.View style={[styles.logoWrapper, { opacity: logoOpacity, transform: [{ scale: logoScale }] }]}>
-        <Image source={require('../assets/images/logo.png')} style={styles.logoImage} resizeMode="contain" />
+        <Image source={require('../assets/images/icon.png')} style={styles.logoImage} resizeMode="contain" />
       </Animated.View>
 
       {/* App Name */}

@@ -15,6 +15,7 @@ import {
   BackHandler,
   Image,
   StatusBar,
+  Modal,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation, router } from 'expo-router';
@@ -42,6 +43,9 @@ function ChatScreen({ thread, myId, onBack }) {
   const typingStopTimerRef = useRef(null);
   const isTypingSentRef = useRef(false);
 
+  const [editingMsg, setEditingMsg] = useState(null);
+  const [optionsMsg, setOptionsMsg] = useState(null);
+
   const fetchMessages = async () => {
     try {
       const res = await api.get(`/chat/threads/${threadId}/messages`);
@@ -50,6 +54,7 @@ function ChatScreen({ thread, myId, onBack }) {
         senderId: m.senderId,
         content: m.content,
         sentAt: m.sentAt,
+        isEdited: m.isEdited,
       }));
       setMessages((prev) => {
         const serverIds = new Set(serverMsgs.map((m) => m.id));
@@ -82,12 +87,21 @@ function ChatScreen({ thread, myId, onBack }) {
         senderId: msg.senderId,
         content: msg.content,
         sentAt: msg.sentAt,
+        isEdited: msg.isEdited,
       };
       setMessages((prev) => {
         if (prev.some((m) => m.id === incoming.id)) return prev;
         return [...prev, incoming].sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
       });
       setTimeout(() => listRef.current?.scrollToEnd?.({ animated: true }), 60);
+    };
+
+    const onMessageEdited = (payload) => {
+      const msg = payload?.message;
+      if (!msg || msg.threadId !== threadId) return;
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msg.id ? { ...m, content: msg.content, isEdited: true } : m))
+      );
     };
 
     const onTypingStart = (payload) => {
@@ -104,6 +118,7 @@ function ChatScreen({ thread, myId, onBack }) {
 
     socket.emit('joinThread', { threadId });
     socket.on('newMessage', onNewMessage);
+    socket.on('messageEdited', onMessageEdited);
     socket.on('typingStart', onTypingStart);
     socket.on('typingStop', onTypingStop);
 
@@ -111,6 +126,7 @@ function ChatScreen({ thread, myId, onBack }) {
       off: () => {
         try {
           socket.off('newMessage', onNewMessage);
+          socket.off('messageEdited', onMessageEdited);
           socket.off('typingStart', onTypingStart);
           socket.off('typingStop', onTypingStop);
         } catch {}
@@ -160,6 +176,34 @@ function ChatScreen({ thread, myId, onBack }) {
     if (!text.trim() || sending) return;
     const msg = text.trim();
     setText('');
+
+    if (editingMsg) {
+      const originalMsg = editingMsg;
+      setEditingMsg(null);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === originalMsg.id ? { ...m, content: msg, isEdited: true } : m))
+      );
+      try {
+        setSending(true);
+        await api.patch(`/chat/threads/${threadId}/messages/${originalMsg.id}`, { content: msg });
+        const token = context?.token || null;
+        const socket = getSocket(token);
+        if (socket) {
+          socket.emit('editMessage', { threadId, messageId: originalMsg.id, content: msg });
+        }
+      } catch {
+        Alert.alert('Edit Failed', 'Could not save edited message.');
+        setMessages((prev) =>
+          prev.map((m) => (m.id === originalMsg.id ? { ...m, content: originalMsg.content, isEdited: originalMsg.isEdited } : m))
+        );
+        setEditingMsg(originalMsg);
+        setText(msg);
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
     const optId = `opt-${Date.now()}`;
     const optimistic = { id: optId, senderId: myId, content: msg, sentAt: new Date().toISOString() };
     setMessages((prev) => [...prev, optimistic]);
@@ -246,7 +290,15 @@ function ChatScreen({ thread, myId, onBack }) {
               renderItem={({ item }) => {
                 const mine = item.senderId === myId;
                 return (
-                  <View style={[cs.msgRow, mine && cs.msgRowMine]}>
+                  <TouchableOpacity
+                    style={[cs.msgRow, mine && cs.msgRowMine]}
+                    activeOpacity={0.95}
+                    onLongPress={() => {
+                      if (mine) {
+                        setOptionsMsg(item);
+                      }
+                    }}
+                  >
                     {!mine && (
                       <View style={cs.msgAvatar}>
                         <Text style={cs.msgAvatarChar}>{(otherName || '?').charAt(0)}</Text>
@@ -254,14 +306,84 @@ function ChatScreen({ thread, myId, onBack }) {
                     )}
                     <View style={[cs.bubble, mine ? cs.bubbleMine : cs.bubbleTheirs]}>
                       <Text style={[cs.bubbleText, mine && cs.bubbleTextMine]}>{item.content}</Text>
-                      <Text style={[cs.bubbleTime, mine && { color: 'rgba(200,196,255,0.6)' }]}>
-                        {new Date(item.sentAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-                      </Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 3 }}>
+                        {item.isEdited && (
+                          <Text style={{ fontSize: 10, color: mine ? 'rgba(210,210,255,0.6)' : 'rgba(150,150,180,0.7)' }}>
+                            edited
+                          </Text>
+                        )}
+                        <Text style={[cs.bubbleTime, mine && { color: 'rgba(200,196,255,0.6)' }, { marginTop: 0 }]}>
+                          {new Date(item.sentAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                        </Text>
+                      </View>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 );
               }}
             />
+          )}
+
+          <Modal
+            visible={optionsMsg !== null}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setOptionsMsg(null)}
+          >
+            <View style={cs.modalOverlay}>
+              <TouchableOpacity
+                style={StyleSheet.absoluteFill}
+                activeOpacity={1}
+                onPress={() => setOptionsMsg(null)}
+              />
+              <View style={cs.modalContainer}>
+                <LinearGradient
+                  colors={['rgba(25, 15, 60, 0.94)', 'rgba(15, 10, 40, 0.98)']}
+                  style={cs.modalCard}
+                >
+                  <View style={cs.modalTopLine} />
+                  <Text style={cs.modalTitle}>Message Options</Text>
+
+                  <TouchableOpacity
+                    style={cs.modalOption}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      if (optionsMsg) {
+                        setEditingMsg(optionsMsg);
+                        setText(optionsMsg.content);
+                      }
+                      setOptionsMsg(null);
+                    }}
+                  >
+                    <View style={cs.modalIconBg}>
+                      <Text style={cs.modalOptionIcon}>✏️</Text>
+                    </View>
+                    <Text style={cs.modalOptionText}>Edit Message</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[cs.modalOption, { borderBottomWidth: 0 }]}
+                    activeOpacity={0.8}
+                    onPress={() => setOptionsMsg(null)}
+                  >
+                    <View style={[cs.modalIconBg, { backgroundColor: 'rgba(255, 255, 255, 0.05)' }]}>
+                      <Text style={cs.modalOptionIcon}>✕</Text>
+                    </View>
+                    <Text style={[cs.modalOptionText, { color: Colors.textMuted }]}>Cancel</Text>
+                  </TouchableOpacity>
+                </LinearGradient>
+              </View>
+            </View>
+          </Modal>
+
+          {editingMsg && (
+            <View style={cs.editPanel}>
+              <Text style={cs.editPanelTitle} numberOfLines={1}>
+                Editing: {editingMsg.content}
+              </Text>
+              <TouchableOpacity onPress={() => { setEditingMsg(null); setText(''); }} style={cs.editCancelTouch} activeOpacity={0.7}>
+                <Text style={cs.editCancel}>✕</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           {/* Input */}
@@ -722,4 +844,89 @@ const cs = StyleSheet.create({
     paddingVertical: 8,
   },
   typingDots: { color: 'rgba(220,220,255,0.85)', fontSize: 13, fontWeight: '600' },
+  editPanel: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(124,111,255,0.15)',
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(124,111,255,0.22)',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  editPanelTitle: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '500',
+    flex: 1,
+  },
+  editCancelTouch: {
+    padding: 4,
+    marginLeft: 8,
+  },
+  editCancel: {
+    color: 'rgba(255,255,255,0.6)',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'flex-end',
+  },
+  modalContainer: {
+    padding: 16,
+    paddingBottom: Platform.OS === 'ios' ? 42 : 24,
+  },
+  modalCard: {
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    paddingTop: 14,
+    paddingBottom: 8,
+    overflow: 'hidden',
+  },
+  modalTopLine: {
+    width: 36,
+    height: 4,
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+    textAlign: 'center',
+    marginBottom: 16,
+    letterSpacing: 0.2,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.06)',
+  },
+  modalIconBg: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(124,111,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  modalOptionIcon: {
+    fontSize: 15,
+    color: '#fff',
+  },
+  modalOptionText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#fff',
+    letterSpacing: 0.1,
+  },
 });

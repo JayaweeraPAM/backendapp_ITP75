@@ -111,6 +111,25 @@ function StudentProfile({ user, profileData, setProfileData }) {
       setSaving(false);
     }
   };
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'Are you absolutely sure you want to delete your account? This action is permanent and cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete permanently', style: 'destructive', onPress: async () => {
+          try {
+            await api.delete('/users/me');
+            Alert.alert('Deleted', 'Your account was successfully removed.');
+            await context?.logout();
+            router.replace('/(auth)/login');
+          } catch (e) {
+            Alert.alert('Error', 'Failed to delete account.');
+          }
+        } },
+      ]
+    );
+  };
   const handleLogout = () => {
     Alert.alert('Sign Out', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
@@ -180,6 +199,7 @@ function StudentProfile({ user, profileData, setProfileData }) {
         { icon: '✏️', label: 'Edit Profile', sub: 'Update info & photo', onPress: () => setEditing(true) },
         { icon: '🏫', label: 'Institutes', sub: 'Browse and join institutes', onPress: () => router.push('/institutes') },
         { icon: '🚪', label: 'Sign Out', sub: 'Sign out of your account', onPress: handleLogout, destructive: true },
+        { icon: '🗑️', label: 'Delete Account', sub: 'Permanently remove your account', onPress: handleDeleteAccount, destructive: true },
       ].map((item, i, arr) => (
         <TouchableOpacity key={i} style={[styles.menuItem, i < arr.length - 1 && styles.menuDivider]} onPress={item.onPress} activeOpacity={0.75}>
           <View style={[styles.menuIcon, item.destructive && { backgroundColor: 'rgba(239,68,68,0.12)' }]}><Text style={{ fontSize: 16 }}>{item.icon}</Text></View>
@@ -272,6 +292,39 @@ function TutorProfile({ user }) {
   const [loading, setLoading] = useState(true);
   const [editMode, setEditMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [rejectedSubHistory, setRejectedSubHistory] = useState([]);
+
+  const loadHistory = async () => {
+    try {
+      const res = await api.get('/subscription/history/rejected');
+      if (res.data?.success) {
+        setRejectedSubHistory(res.data.history || []);
+      }
+    } catch (e) {
+      console.error('Failed to load subscription history', e);
+    }
+  };
+
+  const clearHistory = async () => {
+    Alert.alert(
+      'Clear History',
+      'Are you sure you want to permanently delete all rejected subscriptions from history?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Clear All', style: 'destructive', onPress: async () => {
+          try {
+            await api.delete('/subscription/history/rejected');
+            Alert.alert('✅ Cleared', 'History cleared successfully.');
+            setRejectedSubHistory([]);
+          } catch (e) {
+            Alert.alert('Error', 'Failed to clear history.');
+          }
+        }},
+      ]
+    );
+  };
+
   // Editable fields
   const [bio, setBio] = useState('');
   const [location, setLocation] = useState('');
@@ -382,6 +435,25 @@ function TutorProfile({ user }) {
       setSaving(false);
     }
   };
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account',
+      'Are you absolutely sure you want to delete your account? This action is permanent and cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete permanently', style: 'destructive', onPress: async () => {
+          try {
+            await api.delete('/users/me');
+            Alert.alert('Deleted', 'Your account was successfully removed.');
+            await context?.logout();
+            router.replace('/(auth)/login');
+          } catch (e) {
+            Alert.alert('Error', 'Failed to delete account.');
+          }
+        } },
+      ]
+    );
+  };
   const handleLogout = () => {
     Alert.alert('Sign Out', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
@@ -485,8 +557,10 @@ function TutorProfile({ user }) {
         { icon: '📊', label: 'Bookings', sub: 'Bookings, earnings & sessions', onPress: () => router.push('/bookings') },
         { icon: '✏️', label: 'Edit Profile', sub: 'Bio, subjects, photo, rates', onPress: () => setEditMode(true) },
         { icon: '💎', label: 'Subscription', sub: 'Manage trial and paid plans', onPress: () => router.push('/subscription') },
+        { icon: '📜', label: 'Subscription History', sub: 'View all your cancelled plans', onPress: () => { setShowHistoryModal(true); loadHistory(); } },
         { icon: '🏫', label: 'Institutes', sub: 'Manage institute requests', onPress: () => router.push('/institutes') },
         { icon: '🚪', label: 'Sign Out', sub: 'Sign out of your account', onPress: handleLogout, destructive: true },
+        { icon: '🗑️', label: 'Delete Account', sub: 'Permanently remove your account', onPress: handleDeleteAccount, destructive: true },
       ].map((item, i, arr) => (<TouchableOpacity key={i} style={[styles.menuItem, i < arr.length - 1 && styles.menuDivider]} onPress={item.onPress} activeOpacity={0.75}>
         <View style={[styles.menuIcon, item.destructive && { backgroundColor: 'rgba(239,68,68,0.12)' }]}><Text style={{ fontSize: 16 }}>{item.icon}</Text></View>
         <View style={styles.menuText}>
@@ -648,8 +722,238 @@ function TutorProfile({ user }) {
         </Pressable>
       </Pressable>
     </Modal>
+    {/* Subscription History Modal */}
+    <Modal visible={showHistoryModal} animationType="slide" transparent>
+      <Pressable style={ms.overlay} onPress={() => setShowHistoryModal(false)}>
+        <Pressable style={[ms.sheet, { height: '70%' }]} onPress={e => e.stopPropagation()}>
+          <View style={ms.handle} />
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <Text style={ms.title}>Subscription History</Text>
+            {rejectedSubHistory.length > 0 && (
+              <TouchableOpacity onPress={clearHistory} style={{ backgroundColor: 'rgba(239, 68, 68, 0.15)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 }}>
+                <Text style={{ color: '#ef4444', fontSize: 13, fontWeight: '700' }}>Clear All</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {rejectedSubHistory.length === 0 ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: 44, marginBottom: 12 }}>📜</Text>
+              <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700', marginBottom: 4 }}>No History Found</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.45)', fontSize: 13, textAlign: 'center' }}>Your cancelled plans will appear here.</Text>
+            </View>
+          ) : (
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1, marginTop: 4 }}>
+              {rejectedSubHistory.map((item, index) => (
+                <View key={index} style={{ padding: 14, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', marginBottom: 10 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700', textTransform: 'capitalize' }}>
+                      {item.plan} Plan
+                    </Text>
+                    <View style={{ backgroundColor: 'rgba(239,68,68,0.15)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                      <Text style={{ color: '#ef4444', fontSize: 11, fontWeight: '800', textTransform: 'uppercase' }}>REJECTED</Text>
+                    </View>
+                  </View>
+                  <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, marginTop: 2 }}>
+                    Started: {item.startedAt ? new Date(item.startedAt).toLocaleDateString() : 'N/A'}
+                  </Text>
+                  <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12 }}>
+                    Expired: {item.expiresAt ? new Date(item.expiresAt).toLocaleDateString() : 'N/A'}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+
+          <TouchableOpacity style={{ marginTop: 16, borderRadius: 12, overflow: 'hidden' }} onPress={() => setShowHistoryModal(false)} activeOpacity={0.85}>
+            <LinearGradient colors={['#7C6FFF', '#5B50E8']} style={{ padding: 14, alignItems: 'center' }}>
+              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>Done</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </Pressable>
+      </Pressable>
+    </Modal>
   </View>);
 }
+function InstituteSettingsScreen({ user }) {
+  const context = useContext(AuthContext);
+  const [institute, setInstitute] = useState(null);
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    location: '',
+    photo: '',
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const loadData = async () => {
+    try {
+      const res = await api.get('/institutes/my-institute').catch(() => null);
+      if (res && res.data && res.data.institute) {
+        setInstitute(res.data.institute);
+        setForm({
+          name: res.data.institute.name || '',
+          description: res.data.institute.description || '',
+          location: res.data.institute.location || '',
+          photo: res.data.institute.photo || '',
+        });
+      }
+    } catch (err) {
+      console.warn('Failed to load institute settings', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleSaveSettings = async () => {
+    if (!institute) return;
+    setSaving(true);
+    try {
+      const id = institute.id || institute._id;
+      await api.put(`/institutes/${id}`, form);
+      Alert.alert('Success', 'Institute details updated successfully!');
+      loadData();
+    } catch (e) {
+      Alert.alert('Error', e?.message || 'Failed to update settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert('Sign Out', 'Are you sure?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign Out', style: 'destructive', onPress: async () => { await context?.logout(); router.replace('/(auth)/login'); } },
+    ]);
+  };
+
+  const handleDeleteInstitute = () => {
+    if (!institute) return;
+    Alert.alert(
+      'Delete Institute',
+      'Are you sure you want to permanently delete your institute? This cannot be undone and will unlink all associated tutors.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete Institute', style: 'destructive', onPress: async () => {
+          try {
+            const id = institute.id || institute._id;
+            await api.delete(`/institutes/${id}/manager`);
+            Alert.alert('Success', 'Institute deleted successfully!');
+            await context?.logout();
+            router.replace('/(auth)/login');
+          } catch (e) {
+            Alert.alert('Error', e?.message || 'Failed to delete institute');
+          }
+        }},
+      ]
+    );
+  };
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#06040f' }}>
+        <ActivityIndicator color="#10B981" size="large" />
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, marginTop: 12 }}>Loading settings...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <PremiumBlurWrapper>
+      <View style={{ flex: 1, backgroundColor: '#06040f', paddingTop: Platform.OS === 'ios' ? 60 : 44 }}>
+        {/* Ambient green blobs */}
+        <View style={{ position: 'absolute', top: -80, right: -100, width: 320, height: 320, borderRadius: 160, backgroundColor: 'rgba(16,185,129,0.12)' }} />
+        <View style={{ position: 'absolute', bottom: 200, left: -80, width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(5,150,105,0.07)' }} />
+
+        <View style={{ paddingHorizontal: 16, marginBottom: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <View>
+            <Text style={{ fontSize: 24, fontWeight: '800', color: '#fff', letterSpacing: -0.5 }}>⚙️ Settings</Text>
+            <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>Edit your institute profile & manage session</Text>
+          </View>
+          <TouchableOpacity onPress={handleLogout} style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(239, 68, 68, 0.15)', borderWidth: 1, borderColor: 'rgba(239, 68, 68, 0.3)', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 16 }}>🚪</Text>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 16 }}>
+          <View style={{ gap: 16, marginTop: 4 }}>
+            <View style={{ gap: 4 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: '600' }}>Institute Name</Text>
+              <TextInput
+                style={{ backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#fff' }}
+                value={form.name}
+                onChangeText={(v) => setForm(f => ({ ...f, name: v }))}
+                placeholder="Enter Institute Name"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+              />
+            </View>
+
+            <View style={{ gap: 4 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: '600' }}>Description</Text>
+              <TextInput
+                style={{ backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#fff', height: 100, textAlignVertical: 'top' }}
+                value={form.description}
+                onChangeText={(v) => setForm(f => ({ ...f, description: v }))}
+                placeholder="Tell us about the institute"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+                multiline
+              />
+            </View>
+
+            <View style={{ gap: 4 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: '600' }}>Location</Text>
+              <TextInput
+                style={{ backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#fff' }}
+                value={form.location}
+                onChangeText={(v) => setForm(f => ({ ...f, location: v }))}
+                placeholder="e.g. Online, Colombo 03"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+              />
+            </View>
+
+            <View style={{ gap: 4 }}>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: '600' }}>Logo URL</Text>
+              <TextInput
+                style={{ backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, fontSize: 15, color: '#fff' }}
+                value={form.photo}
+                onChangeText={(v) => setForm(f => ({ ...f, photo: v }))}
+                placeholder="e.g. https://example.com/logo.png"
+                placeholderTextColor="rgba(255,255,255,0.3)"
+              />
+            </View>
+
+            <TouchableOpacity
+              onPress={handleSaveSettings}
+              disabled={saving}
+              style={{ marginTop: 8 }}
+              activeOpacity={0.85}
+            >
+              <LinearGradient colors={['#10B981', '#059669']} style={{ borderRadius: 14, paddingVertical: 15, alignItems: 'center' }}>
+                {saving ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Save Changes</Text>}
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleDeleteInstitute}
+              style={{ marginTop: 8 }}
+              activeOpacity={0.85}
+            >
+              <LinearGradient colors={['#EF4444', '#DC2626']} style={{ borderRadius: 14, paddingVertical: 15, alignItems: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>Delete Institute</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </View>
+    </PremiumBlurWrapper>
+  );
+}
+
 // ── MAIN EXPORT ──────────────────────────────────────
 export default function ProfileScreen() {
   var _a;
@@ -665,12 +969,16 @@ export default function ProfileScreen() {
     Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     if (role === 'student') {
       api.get('/users/me').then(res => setProfileData(res.data.user)).catch(() => { });
-    } else if (role === 'tutor') {
+    } else if (role === 'tutor' || role === 'tutor_pending') {
       api.get('/tutors/me/profile').then(res => setTutorData(res.data.profile)).catch(() => { });
     }
   }, [role]));
 
   const bgPhotoUrl = null;
+
+  if (role === 'institute_manager') {
+    return <InstituteSettingsScreen user={user} />;
+  }
 
   return (<PremiumBlurWrapper>
     <View style={[styles.gradient, { flex: 1 }]}>
@@ -679,7 +987,7 @@ export default function ProfileScreen() {
       <View style={styles.blob2} />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 60 }}>
         <Animated.View style={{ opacity: fadeAnim }}>
-          {role === 'tutor' ? (<TutorProfile user={user} />) : role === 'student' ? (<StudentProfile user={user} profileData={profileData} setProfileData={setProfileData} />) : (
+           {role === 'tutor' || role === 'tutor_pending' ? (<TutorProfile user={user} />) : role === 'student' ? (<StudentProfile user={user} profileData={profileData} setProfileData={setProfileData} />) : (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60, paddingHorizontal: 32 }}>
               <Text style={{ fontSize: 48, marginBottom: 16 }}>🔒</Text>
               <Text style={{ color: '#fff', fontSize: 20, fontWeight: '800', marginBottom: 8, textAlign: 'center' }}>Access Restricted</Text>

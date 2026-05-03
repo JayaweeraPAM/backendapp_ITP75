@@ -14,14 +14,17 @@ import {
   Alert,
   BackHandler,
   StatusBar,
+  ScrollView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation } from 'expo-router';
 import { PremiumBlurWrapper } from '../../src/components/PremiumBlurWrapper';
-import { aiChatAPI, setApiGuestId } from '../../src/services/api';
+import api, { aiChatAPI, setApiGuestId } from '../../src/services/api';
 import { Colors, Spacing } from '../../constants/theme';
 import { Sparkles, Trash2, Plus, ArrowLeft, Send } from 'lucide-react-native';
+import { useContext } from 'react';
+import { AuthContext } from '../../src/contexts/AuthContext';
 
 const GUEST_KEY = 'tutorhub_guest_id';
 
@@ -226,8 +229,139 @@ function AiChatScreen({ sessionId, onBack }) {
   );
 }
 
+function InstituteJoinRequestsScreen({ user }) {
+  const [joinRequests, setJoinRequests] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadData = async () => {
+    try {
+      const res = await api.get('/institutes/my-institute').catch(() => null);
+      if (res && res.data && res.data.joinRequests) {
+        setJoinRequests(res.data.joinRequests);
+      }
+    } catch (err) {
+      console.warn('Failed to load join requests', err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadData();
+    }, [])
+  );
+
+  const handleApproveJoin = async (id) => {
+    try {
+      await api.post(`/institutes/join-requests/${id}/approve`);
+      Alert.alert('Approved', 'Tutor join request has been approved.');
+      loadData();
+    } catch (e) {
+      Alert.alert('Error', 'Failed to approve join request');
+    }
+  };
+
+  const handleRejectJoin = async (id) => {
+    try {
+      await api.post(`/institutes/join-requests/${id}/reject`);
+      Alert.alert('Rejected', 'Tutor join request has been rejected.');
+      loadData();
+    } catch (e) {
+      Alert.alert('Error', 'Failed to reject join request');
+    }
+  };
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#06040f' }}>
+        <ActivityIndicator color="#10B981" size="large" />
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, marginTop: 12 }}>Loading join requests...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <PremiumBlurWrapper>
+      <View style={{ flex: 1, backgroundColor: '#06040f', paddingTop: Platform.OS === 'ios' ? 60 : 44 }}>
+        <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
+          <Text style={{ fontSize: 24, fontWeight: '800', color: '#fff', letterSpacing: -0.5 }}>⚠️ Join Requests</Text>
+          <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>Manage pending tutor affiliation requests</Text>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 16 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadData();
+              }}
+              tintColor="#10B981"
+            />
+          }
+        >
+          <View style={{ gap: 12, marginTop: 4 }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>⚠️ Pending Requests ({joinRequests.length})</Text>
+            {joinRequests.length === 0 ? (
+              <View style={{ padding: 32, alignItems: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', backgroundColor: 'rgba(255,255,255,0.02)', marginTop: 8 }}>
+                <Text style={{ fontSize: 48, marginBottom: 8 }}>✨</Text>
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>All Caught Up!</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, textAlign: 'center', marginTop: 4 }}>
+                  No pending tutor requests at the moment.
+                </Text>
+              </View>
+            ) : (
+              joinRequests.map((r) => (
+                <View key={r.id} style={{ padding: 16, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)', gap: 14 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: 'rgba(245,158,11,0.18)', alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ fontSize: 18, fontWeight: '800', color: '#F59E0B' }}>{(r.tutorName || 'T')[0].toUpperCase()}</Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{r.tutorName || 'Tutor'}</Text>
+                      <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12 }}>{r.tutorEmail}</Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+                    <TouchableOpacity
+                      onPress={() => handleRejectJoin(r.id)}
+                      style={{ flex: 1, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: '#ef4444', alignItems: 'center' }}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={{ color: '#ef4444', fontWeight: '700', fontSize: 13 }}>✕ Reject</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => handleApproveJoin(r.id)}
+                      style={{ flex: 1.5, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: '#10B981', backgroundColor: 'rgba(16,185,129,0.08)', alignItems: 'center' }}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={{ color: '#10B981', fontWeight: '700', fontSize: 13, textAlign: 'center' }}>✓ Approve</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    </PremiumBlurWrapper>
+  );
+}
+
 // ── MAIN HISTORY LIST SCREEN ───────────────────────────────
 export default function AiChatTabScreen() {
+  const context = useContext(AuthContext);
+  const role = String(context?.user?.role ?? '').trim().toLowerCase();
+  if (role === 'institute_manager') {
+    return <InstituteJoinRequestsScreen user={context?.user} />;
+  }
+
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

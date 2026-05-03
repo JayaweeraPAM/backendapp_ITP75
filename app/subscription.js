@@ -154,6 +154,25 @@ export default function SubscriptionScreen() {
     }
   };
 
+  const handleCancelActivePlan = async () => {
+    Alert.alert(
+      'Cancel Subscription',
+      'Are you sure you want to cancel your active subscription? It will be marked as rejected and moved to history.',
+      [
+        { text: 'Keep Plan', style: 'cancel' },
+        { text: 'Yes, Cancel', style: 'destructive', onPress: async () => {
+          try {
+            await subscriptionAPI.cancel();
+            Alert.alert('✅ Cancelled', 'Your subscription was successfully cancelled and moved to history.');
+            await load(true);
+          } catch (e) {
+            Alert.alert('Error', e.message || 'Failed to cancel subscription.');
+          }
+        }},
+      ]
+    );
+  };
+
   if (loading) {
     return (
       <View style={styles.loader}>
@@ -208,18 +227,33 @@ export default function SubscriptionScreen() {
                 </View>
                 {plan.key === 'annual' ? <Text style={styles.annualSavings}>{annualSavingsLabel}</Text> : null}
 
-                {plan.key === 'trial' ? (
+                {isActive ? (
                   <TouchableOpacity
-                    disabled={disabled || isActive}
+                    disabled={disabled}
+                    onPress={handleCancelActivePlan}
+                    activeOpacity={0.8}
+                  >
+                    <LinearGradient
+                      colors={['#ef4444', '#dc2626']}
+                      style={styles.btn}
+                    >
+                      <Text style={styles.btnText}>
+                        Cancel Subscription
+                      </Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+                ) : plan.key === 'trial' ? (
+                  <TouchableOpacity
+                    disabled={disabled}
                     onPress={runTrial}
                     activeOpacity={0.8}
                   >
                     <LinearGradient
-                      colors={isActive ? ['rgba(34,197,94,0.15)', 'rgba(34,197,94,0.05)'] : ['#22c55e', '#16a34a']}
-                      style={[styles.btn, isActive && { borderWidth: 1, borderColor: 'rgba(34,197,94,0.3)' }]}
+                      colors={['#22c55e', '#16a34a']}
+                      style={styles.btn}
                     >
-                      <Text style={[styles.btnText, isActive && { color: '#86efac' }]}>
-                        {isActive ? 'Already Active' : busyPlan === 'trial' ? 'Starting...' : 'Start Free Trial'}
+                      <Text style={styles.btnText}>
+                        {busyPlan === 'trial' ? 'Starting...' : 'Start Free Trial'}
                       </Text>
                     </LinearGradient>
                   </TouchableOpacity>
@@ -231,10 +265,10 @@ export default function SubscriptionScreen() {
                   >
                     <LinearGradient
                       colors={plan.key === 'annual' ? ['#a855f7', '#7e22ce'] : ['#6366f1', '#4f46e5']}
-                      style={[styles.btn, isActive && { borderWidth: 1, borderColor: 'rgba(168,85,247,0.5)' }]}
+                      style={styles.btn}
                     >
-                      <Text style={[styles.btnText, isActive && { color: '#e9d5ff' }]}>
-                        {isActive ? 'Renew Plan' : `Subscribe ${plan.label}`}
+                      <Text style={styles.btnText}>
+                        Subscribe {plan.label}
                       </Text>
                     </LinearGradient>
                   </TouchableOpacity>

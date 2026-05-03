@@ -9,7 +9,7 @@ import {
   Animated,
   Dimensions,
 } from 'react-native';
-import { Home, Search, MessageSquare, User, LayoutDashboard, Sparkles } from 'lucide-react-native';
+import { Home, Search, MessageSquare, User, LayoutDashboard, Sparkles, Users, ClipboardList, Settings } from 'lucide-react-native';
 import { AuthContext } from '../../src/contexts/AuthContext';
 import { BlurView } from 'expo-blur';
 
@@ -18,7 +18,7 @@ const TAB_BAR_HORIZONTAL_MARGIN = 20;
 const TAB_BAR_WIDTH = SCREEN_WIDTH - TAB_BAR_HORIZONTAL_MARGIN * 2;
 
 // ── CUSTOM TAB BAR BUTTON ─────────────────────────────────────────────────────
-function PremiumTabButton({ isFocused, onPress, icon: Icon, label, isHidden }) {
+function PremiumTabButton({ isFocused, onPress, icon: Icon, label, isHidden, isInstitute }) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
 
@@ -40,13 +40,28 @@ function PremiumTabButton({ isFocused, onPress, icon: Icon, label, isHidden }) {
 
   if (isHidden) return null;
 
-  const iconColor = isFocused ? '#A5A1FF' : 'rgba(180,175,255,0.38)';
-  const labelColor = isFocused ? '#C4BFFF' : 'rgba(180,175,255,0.38)';
+  const iconColor = isFocused
+    ? isInstitute ? '#10B981' : '#A5A1FF'
+    : isInstitute ? 'rgba(16,185,129,0.38)' : 'rgba(180,175,255,0.38)';
+  const labelColor = isFocused
+    ? isInstitute ? '#34D399' : '#C4BFFF'
+    : isInstitute ? 'rgba(16,185,129,0.38)' : 'rgba(180,175,255,0.38)';
 
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.75} style={styles.tabButton}>
       {/* Active pill background */}
-      {isFocused && <Animated.View style={[styles.activePill, { opacity: glowAnim }]} />}
+      {isFocused && (
+        <Animated.View
+          style={[
+            styles.activePill,
+            { opacity: glowAnim },
+            isInstitute && {
+              backgroundColor: 'rgba(16,185,129,0.12)',
+              borderColor: 'rgba(16,185,129,0.25)'
+            }
+          ]}
+        />
+      )}
 
       <Animated.View style={[styles.tabInner, { transform: [{ scale: scaleAnim }] }]}>
         <Icon size={22} color={iconColor} strokeWidth={isFocused ? 2.2 : 1.8} />
@@ -57,7 +72,7 @@ function PremiumTabButton({ isFocused, onPress, icon: Icon, label, isHidden }) {
 }
 
 // ── CUSTOM TAB BAR ────────────────────────────────────────────────────────────
-function PremiumTabBar({ state, descriptors, navigation, isTutor }) {
+function PremiumTabBar({ state, descriptors, navigation, isTutor, isInstitute }) {
   const slideAnim = useRef(new Animated.Value(80)).current;
 
   useEffect(() => {
@@ -71,16 +86,26 @@ function PremiumTabBar({ state, descriptors, navigation, isTutor }) {
   }, []);
 
   // Build tabs config
-  const tabs = [
-    {
-      name: 'index',
-      label: isTutor ? 'Dashboard' : 'Home',
-      icon: isTutor ? LayoutDashboard : Home,
-    },
-    ...(!isTutor ? [{ name: 'search', label: 'Find Tutors', icon: Search }] : []),
-    { name: 'chat', label: 'AI Assistant', icon: Sparkles },
-    { name: 'profile', label: 'Profile', icon: User },
-  ];
+  let tabs = [];
+  if (isInstitute) {
+    tabs = [
+      { name: 'index', label: 'Overview', icon: LayoutDashboard },
+      { name: 'search', label: 'Tutors', icon: Users },
+      { name: 'chat', label: 'Join Requests', icon: ClipboardList },
+      { name: 'profile', label: 'Settings', icon: Settings },
+    ];
+  } else {
+    tabs = [
+      {
+        name: 'index',
+        label: isTutor ? 'Dashboard' : 'Home',
+        icon: isTutor ? LayoutDashboard : Home,
+      },
+      ...(!isTutor ? [{ name: 'search', label: 'Find Tutors', icon: Search }] : []),
+      { name: 'chat', label: 'AI Assistant', icon: Sparkles },
+      { name: 'profile', label: 'Profile', icon: User },
+    ];
+  }
 
   const currentRouteKey = state.routes[state.index].key;
   const currentOptions = descriptors[currentRouteKey].options;
@@ -89,9 +114,15 @@ function PremiumTabBar({ state, descriptors, navigation, isTutor }) {
   }
 
   return (
-    <Animated.View style={[styles.tabBarContainer, { transform: [{ translateY: slideAnim }] }]}>
+    <Animated.View style={[styles.tabBarContainer, { transform: [{ translateY: slideAnim }] }, isInstitute && { shadowColor: '#10B981' }]}>
       {/* Outer glow border */}
-      <View style={styles.outerGlowBorder} pointerEvents="none" />
+      <View
+        style={[
+          styles.outerGlowBorder,
+          isInstitute && { borderColor: 'rgba(16,185,129,0.25)' }
+        ]}
+        pointerEvents="none"
+      />
 
       {/* Blurred background — same method as booking popup */}
       <BlurView
@@ -132,6 +163,7 @@ function PremiumTabBar({ state, descriptors, navigation, isTutor }) {
               onPress={onPress}
               icon={tab.icon}
               label={tab.label}
+              isInstitute={isInstitute}
             />
           );
         })}
@@ -143,31 +175,33 @@ function PremiumTabBar({ state, descriptors, navigation, isTutor }) {
 // ── LAYOUT ────────────────────────────────────────────────────────────────────
 export default function TabLayout() {
   const context = useContext(AuthContext);
-  const isTutor = String(context?.user?.role ?? '').trim().toLowerCase() === 'tutor';
+  const role = String(context?.user?.role ?? '').trim().toLowerCase();
+  const isTutor = role === 'tutor' || role === 'tutor_pending';
+  const isInstitute = role === 'institute_manager';
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
       }}
-      tabBar={(props) => <PremiumTabBar {...props} isTutor={isTutor} />}
+      tabBar={(props) => <PremiumTabBar {...props} isTutor={isTutor} isInstitute={isInstitute} />}
     >
       {/* HOME / DASHBOARD */}
       <Tabs.Screen
         name="index"
         options={{
-          title: isTutor ? 'Dashboard' : 'Home',
+          title: isTutor ? 'Dashboard' : (isInstitute ? 'Overview' : 'Home'),
         }}
       />
 
-      {/* FIND TUTORS — students only */}
-      <Tabs.Screen name="search" options={isTutor ? { href: null } : { title: 'Find Tutors' }} />
+      {/* FIND TUTORS — students or institute */}
+      <Tabs.Screen name="search" options={{ title: isInstitute ? 'Tutors' : 'Find Tutors' }} />
 
       {/* CHAT */}
-      <Tabs.Screen name="chat" options={{ title: 'AI Assistant' }} />
+      <Tabs.Screen name="chat" options={{ title: isInstitute ? 'Join Requests' : 'AI Assistant' }} />
 
       {/* PROFILE */}
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="profile" options={{ title: isInstitute ? 'Settings' : 'Profile' }} />
 
       {/* Hide explore */}
       <Tabs.Screen name="explore" options={{ href: null }} />

@@ -10,12 +10,15 @@ import {
   RefreshControl,
   StatusBar,
   Platform,
+  TextInput,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { AuthContext } from '../../src/contexts/AuthContext';
 import { Colors, BorderRadius, Spacing } from '../../constants/theme';
-import api, { bookingAPI, chatAPI, subscriptionAPI, tutorAPI, usersAPI } from '../../src/services/api';
+import api, { bookingAPI, chatAPI, subscriptionAPI, tutorAPI, usersAPI, instituteAPI } from '../../src/services/api';
 import { PremiumBlurWrapper } from '../../src/components/PremiumBlurWrapper';
 
 // ── STAT CARD ─────────────────────────────────────────
@@ -561,11 +564,167 @@ function StudentHome({ user }) {
   );
 }
 
+// ── INSTITUTE MANAGER HOME ─────────────────────────────
+function InstituteManagerHome({ user }) {
+  const [institute, setInstitute] = useState(null);
+  const [joinRequests, setJoinRequests] = useState([]);
+  const [tutors, setTutors] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadData = async () => {
+    try {
+      const res = await api.get('/institutes/my-institute').catch(err => {
+        console.warn('Error fetching my-institute:', err?.message || err);
+        return null;
+      });
+      if (res && res.data && res.data.institute) {
+        setInstitute(res.data.institute);
+        setJoinRequests(res.data.joinRequests || []);
+
+        // Load tutors
+        const tRes = await api.get(`/institutes/${res.data.institute.id}`).catch(err => {
+          console.warn('Error fetching institute tutors:', err?.message || err);
+          return null;
+        });
+        if (tRes && tRes.data && tRes.data.tutors) {
+          setTutors(tRes.data.tutors);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load institute data', err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadData();
+    }, [])
+  );
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#06040f' }}>
+        <ActivityIndicator color="#10B981" size="large" />
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, marginTop: 12 }}>Loading your institute...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <PremiumBlurWrapper>
+      <View style={{ flex: 1, backgroundColor: '#06040f' }}>
+        {/* Ambient blobs */}
+        <View style={instStyle.blob1} />
+        <View style={instStyle.blob2} />
+
+        {/* Top Header */}
+        <View style={instStyle.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={instStyle.greeting}>Welcome back,</Text>
+            <Text style={instStyle.name}>{user?.name || 'Manager'} 🏫</Text>
+          </View>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/profile')} activeOpacity={0.85}>
+            <LinearGradient colors={['#10B981', '#059669']} style={instStyle.avatar}>
+              <Text style={instStyle.avatarChar}>{(user?.name || 'I').charAt(0).toUpperCase()}</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 16 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadData();
+              }}
+              tintColor="#10B981"
+            />
+          }
+        >
+          {!institute && (
+            <View style={{ padding: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: 16, borderWith: 1, borderColor: 'rgba(255,255,255,0.05)', marginTop: 12 }}>
+              <Text style={{ color: '#fff', fontSize: 16, marginBottom: 8, fontWeight: '700' }}>No Institute Profile Found</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center', lineHeight: 20 }}>Tap refresh or edit your settings to get started.</Text>
+            </View>
+          )}
+          {institute && (
+            <View style={{ gap: 16, marginTop: 12 }}>
+              {/* Institute Card */}
+              <LinearGradient
+                colors={['rgba(16,185,129,0.18)', 'rgba(5,150,105,0.06)']}
+                style={instStyle.heroCard}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+                  <View style={instStyle.instAvatar}>
+                    <Text style={instStyle.instAvatarChar}>🏫</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={instStyle.heroLabel}>YOUR INSTITUTE</Text>
+                    <Text style={instStyle.instName} numberOfLines={1}>{institute.name}</Text>
+                    {institute.location && (
+                      <Text style={instStyle.instLoc} numberOfLines={1}>📍 {institute.location}</Text>
+                    )}
+                    {institute.registrationNo && (
+                      <Text style={instStyle.instReg} numberOfLines={1}># Reg: {institute.registrationNo}</Text>
+                    )}
+                  </View>
+                </View>
+              </LinearGradient>
+
+              {/* Stats row */}
+              <View style={instStyle.statsRow}>
+                <View style={instStyle.statBox}>
+                  <View style={instStyle.statIconBox}>
+                    <Text style={{ fontSize: 18 }}>👥</Text>
+                  </View>
+                  <Text style={instStyle.statValue}>{tutors.length}</Text>
+                  <Text style={instStyle.statLabel}>TUTORS</Text>
+                </View>
+                <View style={instStyle.statBox}>
+                  <View style={[instStyle.statIconBox, { backgroundColor: 'rgba(245,158,11,0.18)' }]}>
+                    <Text style={{ fontSize: 18 }}>⚠️</Text>
+                  </View>
+                  <Text style={[instStyle.statValue, { color: '#F59E0B' }]}>{joinRequests.length}</Text>
+                  <Text style={instStyle.statLabel}>JOIN REQUESTS</Text>
+                </View>
+                <View style={instStyle.statBox}>
+                  <View style={[instStyle.statIconBox, { backgroundColor: 'rgba(16,185,129,0.18)' }]}>
+                    <Text style={{ fontSize: 18 }}>✅</Text>
+                  </View>
+                  <Text style={[instStyle.statValue, { color: '#10B981' }]}>Active</Text>
+                  <Text style={instStyle.statLabel}>STATUS</Text>
+                </View>
+              </View>
+
+              {/* General Details Card */}
+              <View style={instStyle.detailCard}>
+                <Text style={instStyle.cardTitle}>🏫 About the Institute</Text>
+                <Text style={instStyle.infoHeading}>Description</Text>
+                <Text style={instStyle.infoText}>{institute.description || 'Not set'}</Text>
+              </View>
+            </View>
+          )}
+        </ScrollView>
+      </View>
+    </PremiumBlurWrapper>
+  );
+}
+
 export default function HomeScreen() {
   const context = useContext(AuthContext);
   const user = context?.user;
   const role = String(user?.role ?? '').trim().toLowerCase();
-  if (role === 'tutor') return <TutorHome user={user} />;
+  if (role === 'tutor' || role === 'tutor_pending') return <TutorHome user={user} />;
+  if (role === 'institute_manager') return <InstituteManagerHome user={user} />;
   // Students AND any other logged-in role see student home (safe default)
   return <StudentHome user={user} />;
 }
@@ -659,5 +818,71 @@ const styles = StyleSheet.create({
   miniTutorAvatar: { width: 56, height: 56, borderRadius: 28, borderWidth: 2, borderColor: 'rgba(124,111,255,0.3)', alignItems: 'center', justifyContent: 'center' },
   miniTutorName: { color: '#fff', fontSize: 16, fontWeight: '800', marginBottom: 2 },
   miniTutorSubject: { color: Colors.textMuted, fontSize: 13 },
+});
+
+const instStyle = StyleSheet.create({
+  blob1: { position: 'absolute', top: -80, right: -100, width: 320, height: 320, borderRadius: 160, backgroundColor: 'rgba(16,185,129,0.12)' },
+  blob2: { position: 'absolute', bottom: 200, left: -80, width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(5,150,105,0.07)' },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === 'ios' ? 60 : 52,
+    paddingBottom: 16,
+  },
+  greeting: { fontSize: 14, color: 'rgba(255,255,255,0.45)', fontWeight: '500' },
+  name: { fontSize: 26, fontWeight: '800', color: '#fff', letterSpacing: -0.6, marginTop: 2 },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  avatarChar: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  tabBarContainer: { paddingHorizontal: 16, marginBottom: 6 },
+  tabItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    overflow: 'hidden',
+    minWidth: 100,
+    alignItems: 'center',
+  },
+  activeTabItem: {
+    borderColor: 'rgba(16,185,129,0.35)',
+    backgroundColor: 'rgba(16,185,129,0.1)',
+  },
+  tabLabel: { fontSize: 13, color: 'rgba(255,255,255,0.5)', fontWeight: '600' },
+  activeTabLabel: { color: '#fff', fontWeight: '700' },
+  badgeText: { color: '#10B981', fontSize: 12, fontWeight: '700' },
+  heroCard: { borderRadius: 24, padding: 20, borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)', backgroundColor: 'rgba(255,255,255,0.03)' },
+  instAvatar: { width: 56, height: 56, borderRadius: 16, backgroundColor: 'rgba(16,185,129,0.18)', alignItems: 'center', justifyContent: 'center' },
+  instAvatarChar: { fontSize: 24 },
+  heroLabel: { fontSize: 10, color: 'rgba(16,185,129,0.7)', fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 4 },
+  instName: { fontSize: 20, fontWeight: '800', color: '#fff', letterSpacing: -0.4 },
+  instLoc: { fontSize: 12, color: 'rgba(255,255,255,0.45)', marginTop: 4 },
+  instReg: { fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 2 },
+  editBtn: { alignSelf: 'center', marginLeft: 6 },
+  editBtnGrad: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, elevation: 4 },
+  editBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  statsRow: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
+  statBox: { flex: 1, minWidth: '28%', borderRadius: 18, padding: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)', alignItems: 'center', gap: 4 },
+  statIconBox: { width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(16,185,129,0.18)', alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  statValue: { fontSize: 18, fontWeight: '800', color: '#fff' },
+  statLabel: { fontSize: 10, color: 'rgba(255,255,255,0.35)', fontWeight: '600', letterSpacing: 0.2 },
+  detailCard: { borderRadius: 22, padding: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)', gap: 12 },
+  cardTitle: { fontSize: 15, fontWeight: '800', color: '#fff', letterSpacing: -0.2, marginBottom: 2 },
+  infoHeading: { fontSize: 11, color: 'rgba(16,185,129,0.8)', fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
+  infoText: { fontSize: 13, color: 'rgba(255,255,255,0.7)', lineHeight: 18 },
+  emptyWrap: { padding: 32, alignItems: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', backgroundColor: 'rgba(255,255,255,0.02)' },
+  tutorCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)' },
+  tutorAvatar: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  tutorAvatarChar: { fontSize: 18, fontWeight: '800', color: '#fff' },
+  requestCard: { padding: 16, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(245,158,11,0.25)', backgroundColor: 'rgba(245,158,11,0.04)' },
+  actionBtn: { flex: 1, paddingVertical: 10, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  inputGroup: { gap: 6 },
+  inputLabel: { fontSize: 12, color: 'rgba(255,255,255,0.5)', fontWeight: '700', marginLeft: 2 },
+  input: { paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.05)', color: '#fff', fontSize: 14 },
+  saveBtn: { paddingVertical: 14, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  saveBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });
 

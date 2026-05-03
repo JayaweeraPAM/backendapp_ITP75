@@ -1,6 +1,7 @@
 import axios from 'axios';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 function getExpoHostApiUrl() {
   const hostUri =
@@ -32,6 +33,7 @@ function resolveApiCandidates() {
   if (expoHostUrl) list.push(expoHostUrl);
 
   list.push('http://localhost:3001');
+  list.push('http://10.0.2.2:3001');
   if (Platform.OS === 'web') list.unshift('http://localhost:3001');
 
   return Array.from(new Set(list.filter(Boolean)));
@@ -67,11 +69,20 @@ export function getApiBase() {
   return API_BASE;
 }
 
-// Request interceptor — just reads the in-memory token
+// Request interceptor — reads the cached token or fallback to AsyncStorage
 api.interceptors.request.use(
-  (config) => {
-    if (_cachedToken) {
-      config.headers.Authorization = `Bearer ${_cachedToken}`;
+  async (config) => {
+    let token = _cachedToken;
+    if (!token) {
+      try {
+        token = await AsyncStorage.getItem('tutorhub_token');
+        if (token) _cachedToken = token;
+      } catch (err) {
+        // Ignore
+      }
+    }
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
     return config;
   },
@@ -132,7 +143,17 @@ async function fetchAuth(endpoint, payload) {
     const msg = String(err?.response?.data?.error || err?.response?.data?.message || err?.message || '')
       .trim()
       .toLowerCase();
-    const shouldRetryAuth = endpoint === '/auth/login' && msg.includes('invalid email or password');
+
+    const isNetworkLikeFailure =
+      !err?.response || err?.code === 'ECONNABORTED' || msg.includes('network') || msg.includes('timeout');
+
+    const isAuthEndpoint = endpoint === '/auth/login' || endpoint === '/auth/register';
+
+    // Retry alternate base URLs for auth when the current base is unreachable (common on devices),
+    // or when the backend responds in a way that indicates we reached the server but the auth failed.
+    const shouldRetryAuth =
+      isAuthEndpoint && (isNetworkLikeFailure || (endpoint === '/auth/login' && msg.includes('invalid email or password')));
+
     if (!shouldRetryAuth || API_AUTH_FALLBACK_BASES.length === 0) throw err;
 
     for (const fallbackBase of API_AUTH_FALLBACK_BASES) {
@@ -141,6 +162,9 @@ async function fetchAuth(endpoint, payload) {
           timeout: 12000,
           headers: { 'Content-Type': 'application/json' },
         });
+        // If auth works on a fallback base, persist it for the rest of the session
+        // so subsequent API calls don't keep hitting an unreachable baseURL.
+        api.defaults.baseURL = fallbackBase;
         const token = res.data?.token;
         const user = normalizeUser(res.data?.user, token);
         return { token, user, raw: res.data };
@@ -210,6 +234,7 @@ export const chatAPI = {
 export const subscriptionAPI = {
   startTrial: async () => unwrapData(await api.post('/subscription/trial'), { subscription: null }),
   pay: async (plan) => unwrapData(await api.post('/subscription/pay', { plan }), { subscription: null }),
+  cancel: async () => unwrapData(await api.delete('/subscription/cancel'), { success: false }),
   getByTutorId: async (tutorId) =>
     unwrapData(await api.get(`/subscription/${tutorId}`), { subscription: null }),
 };

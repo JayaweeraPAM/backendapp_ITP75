@@ -244,11 +244,9 @@ export default function RegisterScreen() {
                 )}
 
                 {/* Note about tutor registration */}
-                <View style={styles.infoBox}>
-                  <Text style={styles.infoText}>
-                    📌 To register as a tutor, please use the web platform to submit a tutor application for admin approval.
-                  </Text>
-                </View>
+                <TouchableOpacity onPress={() => router.push('/(auth)/tutor-register')} style={[styles.ghostBtn, { marginTop: 10 }]} activeOpacity={0.8}>
+                  <Text style={styles.ghostText}>Register as Tutor 🎓</Text>
+                </TouchableOpacity>
 
                 {step === 1 && (
                   <TouchableOpacity onPress={() => router.back()} style={styles.ghostBtn} activeOpacity={0.8}>

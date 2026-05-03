@@ -9,7 +9,10 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://mobileappititp75backend-production.up.railway.app/api"
+      }
     },
     "production": {
       "autoIncrement": true

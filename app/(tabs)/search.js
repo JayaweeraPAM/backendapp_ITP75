@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, TextInput, Animated, Modal, ScrollView, Alert, Platform, Image, StatusBar, Linking, } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, TextInput, Animated, Modal, ScrollView, Alert, Platform, Image, StatusBar, Linking, RefreshControl } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -370,10 +370,107 @@ const TutorCard = ({ item, index, onBook, onRate, institutes = [] }) => {
     </View>
   </Animated.View>);
 };
+function InstituteTutorsScreen({ user }) {
+  const [tutors, setTutors] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  const loadData = async () => {
+    try {
+      const res = await api.get('/institutes/my-institute').catch(() => null);
+      if (res && res.data && res.data.institute) {
+        const tRes = await api.get(`/institutes/${res.data.institute.id}`).catch(() => null);
+        if (tRes && tRes.data && tRes.data.tutors) {
+          setTutors(tRes.data.tutors);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to load institute tutors', err);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  if (loading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#06040f' }}>
+        <ActivityIndicator color="#10B981" size="large" />
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, marginTop: 12 }}>Loading tutors...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <PremiumBlurWrapper>
+      <View style={{ flex: 1, backgroundColor: '#06040f', paddingTop: Platform.OS === 'ios' ? 60 : 44 }}>
+        <View style={{ paddingHorizontal: 16, marginBottom: 16 }}>
+          <Text style={{ fontSize: 24, fontWeight: '800', color: '#fff', letterSpacing: -0.5 }}>👥 Tutors</Text>
+          <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginTop: 2 }}>Manage your approved institute tutors</Text>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: 120, paddingHorizontal: 16 }}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadData();
+              }}
+              tintColor="#10B981"
+            />
+          }
+        >
+          <View style={{ gap: 12, marginTop: 4 }}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: '#fff' }}>👥 Institute Tutors ({tutors.length})</Text>
+            {tutors.length === 0 ? (
+              <View style={{ padding: 32, alignItems: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)', backgroundColor: 'rgba(255,255,255,0.02)', marginTop: 8 }}>
+                <Text style={{ fontSize: 48, marginBottom: 8 }}>🎓</Text>
+                <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>No Approved Tutors</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 12, textAlign: 'center', marginTop: 4 }}>
+                  Approved tutor requests will be listed here.
+                </Text>
+              </View>
+            ) : (
+              tutors.map((t) => (
+                <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', backgroundColor: 'rgba(255,255,255,0.04)' }}>
+                  <LinearGradient colors={['#10B981', '#059669']} style={{ width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ fontSize: 18, fontWeight: '800', color: '#fff' }}>{(t.fullName || t.name || 'T')[0].toUpperCase()}</Text>
+                  </LinearGradient>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: '#fff', fontSize: 15, fontWeight: '700' }}>{t.fullName || t.name}</Text>
+                    <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, marginTop: 1 }}>{t.email}</Text>
+                    {t.instituteTimetable && (
+                      <Text style={{ color: '#10B981', fontSize: 11, fontWeight: '600', marginTop: 4 }}>
+                        🕒 {t.instituteTimetable}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    </PremiumBlurWrapper>
+  );
+}
+
 // ── MAIN EXPORT ──────────────────────────────────────
 export default function SearchScreen() {
-  var _a;
   const context = useContext(AuthContext);
+  const role = String(context?.user?.role ?? '').trim().toLowerCase();
+  if (role === 'institute_manager') {
+    return <InstituteTutorsScreen user={context?.user} />;
+  }
+
+  var _a;
   const params = useLocalSearchParams();
   const bookingTutorId = params.bookingTutorId || params.tutorId || null;
   const [openedBookingTutorId, setOpenedBookingTutorId] = useState(null);

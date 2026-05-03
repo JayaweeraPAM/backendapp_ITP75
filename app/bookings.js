@@ -381,14 +381,16 @@ function BookingCard({ item, role, onAction, index }) {
 // ── MAIN SCREEN ──────────────────────────────────────────
 export default function BookingsScreen() {
   const context = useContext(AuthContext);
-  const role = context?.user?.role || 'student';
+  const rawRole = String(context?.user?.role || '').trim().toLowerCase();
+  const isTutor = rawRole === 'tutor' || rawRole === 'tutor_pending';
+  const role = isTutor ? 'tutor' : 'student';
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchBookings = async () => {
     try {
-      const endpoint = role === 'tutor' ? '/bookings/tutor' : '/bookings/student';
+      const endpoint = isTutor ? '/bookings/tutor' : '/bookings/student';
       const res = await api.get(endpoint);
       setBookings(res.data.bookings || []);
     } catch {
